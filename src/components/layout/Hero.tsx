@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import type { Variants } from "framer-motion";
+import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import {
@@ -28,16 +29,41 @@ export default function Hero() {
 
   useEffect(() => {
     setMounted(true);
+    let active = true;
+
     const fetchSession = async () => {
       try {
-        const res = await fetch("/api/auth/get-session");
-        const data = await res.json();
-        setUserSession(data);
+        const { data, error } = await authClient.getSession();
+        if (!active) return;
+        if (error) {
+          console.error("Failed to fetch session:", error);
+          return;
+        }
+        const supaUser = data.session?.user;
+        setUserSession(
+          supaUser
+            ? {
+                user: {
+                  name: (supaUser.user_metadata?.full_name as string | undefined) || undefined,
+                  email: supaUser.email || "",
+                },
+              }
+            : null,
+        );
       } catch (error) {
         console.error("Failed to fetch session:", error);
       }
     };
+
     fetchSession();
+    const { data: listener } = authClient.onAuthStateChange(() => {
+      fetchSession();
+    });
+
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
   }, []);
 
   if (!mounted) return null;

@@ -3,8 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import toast from "react-hot-toast";
 
 import { authClient } from "@/lib/auth-client";
+import { authRoles, defaultAuthRole } from "@/lib/auth-roles";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -22,35 +24,43 @@ export default function SignUpForm() {
   const [name, setName] = React.useState("");
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
+  const [role, setRole] = React.useState<string>(defaultAuthRole);
   const [isLoading, setIsLoading] = React.useState(false);
+  const signupRoles = React.useMemo(
+    () => authRoles.filter((value) => value !== "admin"),
+    [],
+  );
 
   const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setError(null);
     setIsLoading(true);
 
     const result = await authClient.signUp.email({
       name,
       email,
       password,
+      role,
     });
 
     setIsLoading(false);
 
     if (result.error) {
-      setError(result.error.message ?? "Unable to create account.");
+      toast.error(result.error.message ?? "Unable to create account.");
       return;
     }
 
-    router.push("/dashboard");
+    toast.success("Account created! Check your email to verify.");
+    router.push(result.data?.redirectTo ?? "/sign-in?verify=1");
     router.refresh();
   };
 
   return (
-    <Card className="w-full max-w-md">
+    <Card className="w-full max-w-md border-gray-200 bg-white/90 shadow-[0_24px_60px_-40px_rgba(15,23,42,0.6)] backdrop-blur">
       <CardHeader>
-        <CardTitle>Create account</CardTitle>
+        <div className="inline-flex items-center gap-2 rounded-full bg-[#b00b31]/10 px-3 py-1 text-xs font-semibold text-[#b00b31]">
+          Virtual Event Management
+        </div>
+        <CardTitle className="mt-3 text-2xl">Create account</CardTitle>
         <CardDescription>
           Start managing your virtual events with a new account.
         </CardDescription>
@@ -95,12 +105,35 @@ export default function SignUpForm() {
               required
             />
           </div>
-          {error ? (
-            <p className="text-sm text-destructive" role="alert">
-              {error}
+          <div className="space-y-2">
+            <Label htmlFor="role">Account type</Label>
+            <select
+              id="role"
+              name="role"
+              className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              value={role}
+              onChange={(event) => setRole(event.target.value)}
+              required
+            >
+              {signupRoles.map((value) => (
+                <option key={value} value={value}>
+                  {value === "attendee"
+                    ? "Attendee"
+                    : value === "organizer"
+                      ? "Organizer"
+                      : "Admin"}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-muted-foreground">
+              Admin access is only granted by the platform owner.
             </p>
-          ) : null}
-          <Button type="submit" className="w-full" disabled={isLoading}>
+          </div>
+          <Button
+            type="submit"
+            className="w-full bg-[#b00b31] text-white hover:bg-[#900a28]"
+            disabled={isLoading}
+          >
             {isLoading ? "Creating account..." : "Create account"}
           </Button>
         </form>

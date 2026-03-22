@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { headers } from "next/headers";
-
-import { auth } from "@/lib/auth";
+import { getServerUser } from "@/lib/auth";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Card,
@@ -28,11 +26,7 @@ const getInitials = (name?: string | null, email?: string | null) => {
 };
 
 export default async function ProfilePage() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
-
-  const user = session?.user;
+  const { user } = await getServerUser();
 
   return (
     <div className="flex flex-col gap-6">

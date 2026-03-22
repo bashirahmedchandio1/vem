@@ -38,16 +38,45 @@ const TopNav = ({ onOpenMobile, onToggleCollapse, collapsed }: TopNavProps) => {
   const [session, setSession] = useState<SessionType | null>(null);
 
   useEffect(() => {
+    let active = true;
+
     const fetchSession = async () => {
       try {
-        const res = await fetch("/api/auth/get-session");
-        const data = await res.json();
-        setSession(data);
+        const { data, error } = await authClient.getSession();
+        if (!active) return;
+        if (error) {
+          console.error("Failed to fetch session:", error);
+          return;
+        }
+        const supaUser = data.session?.user;
+        setSession(
+          supaUser
+            ? {
+                user: {
+                  name:
+                    (supaUser.user_metadata?.full_name as string | undefined) ||
+                    supaUser.email ||
+                    undefined,
+                  email: supaUser.email || undefined,
+                  image: (supaUser.user_metadata?.avatar_url as string | undefined) || undefined,
+                },
+              }
+            : null,
+        );
       } catch (error) {
         console.error("Failed to fetch session:", error);
       }
     };
+
     fetchSession();
+    const { data: listener } = authClient.onAuthStateChange(() => {
+      fetchSession();
+    });
+
+    return () => {
+      active = false;
+      listener?.subscription?.unsubscribe();
+    };
   }, []);
 
   const userLabel = session?.user?.name || session?.user?.email || "Account";
@@ -63,7 +92,11 @@ const TopNav = ({ onOpenMobile, onToggleCollapse, collapsed }: TopNavProps) => {
     : session?.user?.email?.[0]?.toUpperCase() ?? "A";
 
   const handleLogout = async () => {
-    await authClient.signOut();
+    const result = await authClient.signOut();
+    if (result.error) {
+      console.error("Unable to sign out:", result.error);
+      return;
+    }
     router.push("/");
     router.refresh();
   };

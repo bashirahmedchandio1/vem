@@ -1,6 +1,9 @@
 "use client";
 
 import { CalendarPlus } from "lucide-react";
+import { useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import { createEventAction } from "@/app/actions/event";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,49 +30,67 @@ const CreateEventDialog = ({
   triggerClassName,
   size = "default",
 }: CreateEventDialogProps) => {
+  const router = useRouter();
+  const [isOpen, setIsOpen] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  const handleSubmit = (formData: FormData) => {
+    startTransition(async () => {
+      const result = await createEventAction(formData);
+      if (result.error) {
+        alert(result.error);
+      } else {
+        setIsOpen(false);
+        router.push(`/events/${result.eventId}`);
+      }
+    });
+  };
+
   return (
-    <Dialog>
+    <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogTrigger asChild>
         <Button
           size={size}
           className={[
             "bg-[#b00b31] text-white hover:bg-[#900a28]",
             triggerClassName,
-          ].join(" ")}
+          ].join(" ") || ""}
         >
           <CalendarPlus />
           {triggerLabel}
         </Button>
       </DialogTrigger>
       <DialogContent className="border-gray-200">
-        <DialogHeader>
-          <DialogTitle>Create a new event</DialogTitle>
-          <DialogDescription>
-            Set the basics and launch your event in minutes.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="event-name">Event name</Label>
-            <Input id="event-name" placeholder="Global Innovation Summit" />
+        <form action={handleSubmit}>
+          <DialogHeader>
+            <DialogTitle>Create a new event</DialogTitle>
+            <DialogDescription>
+              Set the basics and launch your event in minutes.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-4 py-4">
+            <div className="grid gap-2">
+              <Label htmlFor="title">Event name</Label>
+              <Input name="title" id="title" placeholder="Global Innovation Summit" required />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="date">Event date & time</Label>
+              <Input name="date" id="date" type="datetime-local" required />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="format">Format</Label>
+              <Input name="format" id="format" placeholder="Virtual conference" />
+            </div>
           </div>
-          <div className="grid gap-2">
-            <Label htmlFor="event-date">Event date</Label>
-            <Input id="event-date" placeholder="June 24, 2026" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="event-format">Format</Label>
-            <Input id="event-format" placeholder="Virtual conference" />
-          </div>
-        </div>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">Cancel</Button>
-          </DialogClose>
-          <Button className="bg-[#b00b31] text-white hover:bg-[#900a28]">
-            Continue setup
-          </Button>
-        </DialogFooter>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">Cancel</Button>
+            </DialogClose>
+            <Button type="submit" disabled={isPending} className="bg-[#b00b31] text-white hover:bg-[#900a28]">
+              {isPending ? "Creating..." : "Continue setup"}
+            </Button>
+          </DialogFooter>
+        </form>
       </DialogContent>
     </Dialog>
   );

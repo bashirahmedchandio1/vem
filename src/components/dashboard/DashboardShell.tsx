@@ -9,9 +9,10 @@ import { cn } from "@/lib/utils";
 
 type DashboardShellProps = {
   children: React.ReactNode;
+  role?: string;
 };
 
-const DashboardShell = ({ children }: DashboardShellProps) => {
+const DashboardShell = ({ children, role }: DashboardShellProps) => {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -23,12 +24,12 @@ const DashboardShell = ({ children }: DashboardShellProps) => {
           collapsed ? "md:w-16" : "md:w-60",
         )}
       >
-        <Sidebar collapsed={collapsed} />
+        <Sidebar collapsed={collapsed} role={role} />
       </aside>
 
       <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
         <DialogContent className="left-0 top-0 h-full w-72 max-w-[85vw] -translate-x-0 -translate-y-0 rounded-none border-none p-0">
-          <Sidebar onNavigate={() => setMobileOpen(false)} />
+          <Sidebar onNavigate={() => setMobileOpen(false)} role={role} />
         </DialogContent>
       </Dialog>
 

@@ -12,8 +12,13 @@ export function SignOutButton() {
 
   const handleSignOut = async () => {
     setIsLoading(true);
-    await authClient.signOut();
+    const result = await authClient.signOut();
     setIsLoading(false);
+    if (result.error) {
+      console.error("Unable to sign out:", result.error);
+      return;
+    }
+    router.push(result.data?.redirectTo ?? "/");
     router.refresh();
   };
 

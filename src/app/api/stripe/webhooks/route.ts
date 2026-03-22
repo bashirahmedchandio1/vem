@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { type SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 
 import { stripe } from "@/lib/stripe";
@@ -7,14 +8,13 @@ import {
   addInvoiceRecord,
   createSubscriptionRecord,
 } from "@/lib/stripe-utils";
-import { createClient } from "@/utils/supabase/server";
-import { cookies } from "next/headers";
+import { createAdminClient } from "@/utils/supabase/admin";
 
 const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 
 async function getUserIdFromStripeCustomer(
   customerId: string,
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
 ): Promise<string | null> {
   const { data, error } = await supabase
     .from("customers")
@@ -31,7 +31,7 @@ async function getUserIdFromStripeCustomer(
 
 async function handleSubscriptionCreated(
   event: Stripe.Event,
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
 ) {
   const subscription = event.data.object as Stripe.Subscription;
   const userId = await getUserIdFromStripeCustomer(
@@ -53,7 +53,7 @@ async function handleSubscriptionCreated(
 
 async function handleSubscriptionUpdated(
   event: Stripe.Event,
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
 ) {
   const subscription = event.data.object as Stripe.Subscription;
   const userId = await getUserIdFromStripeCustomer(
@@ -82,7 +82,7 @@ async function handleSubscriptionDeleted(event: Stripe.Event) {
 
 async function handleInvoiceCreated(
   event: Stripe.Event,
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
 ) {
   const invoice = event.data.object as Stripe.Invoice;
 
@@ -112,7 +112,7 @@ async function handleInvoiceAttemptingPayment(event: Stripe.Event) {
 
 async function handleInvoicePaymentSucceeded(
   event: Stripe.Event,
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
 ) {
   const invoice = event.data.object as Stripe.Invoice;
   const userId = await getUserIdFromStripeCustomer(
@@ -128,7 +128,7 @@ async function handleInvoicePaymentSucceeded(
 
 async function handleInvoicePaymentFailed(
   event: Stripe.Event,
-  supabase: Awaited<ReturnType<typeof createClient>>,
+  supabase: SupabaseClient,
 ) {
   const invoice = event.data.object as Stripe.Invoice;
   const userId = await getUserIdFromStripeCustomer(
@@ -186,16 +186,25 @@ export async function POST(request: NextRequest) {
   }
 
   // Create Supabase client inside the async POST handler
-  const supabase = await createClient(cookies());
+  let adminSupabase: ReturnType<typeof createAdminClient> | null = null;
+  try {
+    adminSupabase = createAdminClient();
+  } catch (error) {
+    console.error("Supabase service role key missing:", error);
+  }
 
   try {
+    if (!adminSupabase) {
+      throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for Stripe webhooks");
+    }
+
     switch (event.type) {
       // Subscription events
       case "customer.subscription.created":
-        await handleSubscriptionCreated(event, supabase);
+        await handleSubscriptionCreated(event, adminSupabase);
         break;
       case "customer.subscription.updated":
-        await handleSubscriptionUpdated(event, supabase);
+        await handleSubscriptionUpdated(event, adminSupabase);
         break;
       case "customer.subscription.deleted":
         await handleSubscriptionDeleted(event);
@@ -203,16 +212,16 @@ export async function POST(request: NextRequest) {
 
       // Invoice events
       case "invoice.created":
-        await handleInvoiceCreated(event, supabase);
+        await handleInvoiceCreated(event, adminSupabase);
         break;
       case "invoice.payment_action_required":
         await handleInvoiceAttemptingPayment(event);
         break;
       case "invoice.payment_succeeded":
-        await handleInvoicePaymentSucceeded(event, supabase);
+        await handleInvoicePaymentSucceeded(event, adminSupabase);
         break;
       case "invoice.payment_failed":
-        await handleInvoicePaymentFailed(event, supabase);
+        await handleInvoicePaymentFailed(event, adminSupabase);
         break;
 
       // Charge events
@@ -228,6 +237,37 @@ export async function POST(request: NextRequest) {
         await handleChargeDisputeCreated(event);
         break;
 
+      case "checkout.session.completed": {
+        const session = event.data.object as Stripe.Checkout.Session;
+        const userId = session.metadata?.userId;
+        const eventId = session.metadata?.eventId;
+        const ticketTierId = session.metadata?.ticketTierId;
+
+        if (!adminSupabase) {
+          throw new Error("SUPABASE_SERVICE_ROLE_KEY is required for ticket webhooks");
+        }
+
+        if (userId && eventId && ticketTierId) {
+          const { data: attendee } = await adminSupabase
+            .from("attendees")
+            .select("id")
+            .eq("user_id", userId)
+            .maybeSingle();
+
+          await adminSupabase.from("event_registrations").upsert({
+            event_id: eventId,
+            user_id: userId,
+            attendee_id: attendee?.id ?? null,
+            ticket_tier_id: ticketTierId,
+            ticket_status: "paid",
+            stripe_checkout_session_id: session.id,
+            stripe_payment_intent_id: session.payment_intent,
+            amount_paid_cents: session.amount_total ?? null,
+            currency: session.currency ?? "usd",
+          });
+        }
+        break;
+      }
       default:
         console.log(`Unhandled event type: ${event.type}`);
     }

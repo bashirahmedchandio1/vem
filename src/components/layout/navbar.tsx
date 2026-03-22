@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { getServerUser } from "@/lib/auth";
+import { elevatedRoles } from "@/lib/auth-roles";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 
 export default async function Navbar() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
+  const { user, role } = await getServerUser();
+  const isElevated = role ? elevatedRoles.includes(role) : false;
 
   return (
     <header className="sticky top-0 z-50 border-b border-gray-200 bg-white dark:bg-slate-950 dark:border-gray-700">
@@ -21,13 +20,45 @@ export default async function Navbar() {
           </span>
         </Link>
 
+        {/* Attendee Nav */}
+        <nav className="hidden items-center gap-6 text-sm font-medium text-gray-600 md:flex">
+          <Link href="/events" className="hover:text-[#b00b31]">
+            Discover
+          </Link>
+          <Link href="/events" className="hover:text-[#b00b31]">
+            Upcoming
+          </Link>
+          {user ? (
+            <>
+              <Link href="/tickets" className="hover:text-[#b00b31]">
+                My Tickets
+              </Link>
+              <Link href="/tickets" className="hover:text-[#b00b31]">
+                My Events
+              </Link>
+            </>
+          ) : null}
+          <Link href="/#demo" className="hover:text-[#b00b31]">
+            How it works
+          </Link>
+        </nav>
+
         {/* Auth Buttons */}
         <div className="flex items-center gap-3">
-          {session?.user ? (
+          {user ? (
             <>
-              <span className="text-sm font-medium text-gray-700">
-                {session.user.name || session.user.email}
-              </span>
+              {isElevated ? (
+                <Link
+                  href="/dashboard"
+                  className="hidden rounded-md border border-gray-200 px-3 py-2 text-xs font-semibold text-gray-600 transition hover:border-[#b00b31]/40 hover:text-[#b00b31] md:inline-flex"
+                >
+                  Organizer console
+                </Link>
+              ) : null}
+              <div className="hidden items-center gap-2 text-xs text-gray-500 md:flex">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                {user.name || user.email}
+              </div>
               <SignOutButton />
             </>
           ) : (

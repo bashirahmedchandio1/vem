@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { cookies, headers } from "next/headers";
+import { cookies } from "next/headers";
 
-import { auth } from "@/lib/auth";
+import { getServerUser } from "@/lib/auth";
 import { createClient } from "@/utils/supabase/server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -99,6 +99,7 @@ const getSupabaseErrorCode = (error: unknown) => {
   return null;
 };
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const isCurrentPlan = (plan: BillingPlan, subscription: any) => {
   if (!subscription) return false;
   const subscriptionPriceId = subscription.price_id || subscription.stripe_price_id;
@@ -114,11 +115,7 @@ const isCurrentPlan = (plan: BillingPlan, subscription: any) => {
 };
 
 export default async function BillingPage() {
-  const session = await auth.api.getSession({
-    headers: await headers(),
-  });
-
-  const user = session?.user;
+  const { user } = await getServerUser();
   const supabase = await createClient(cookies());
 
   let plans: BillingPlan[] = fallbackPlans;

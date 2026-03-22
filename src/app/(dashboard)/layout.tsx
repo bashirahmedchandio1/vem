@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
 import DashboardShell from "@/components/dashboard/DashboardShell";
+import { getServerUser } from "@/lib/auth";
+import { defaultAuthRole } from "@/lib/auth-roles";
 
 export const metadata: Metadata = {
   title: {
@@ -14,10 +17,20 @@ export const metadata: Metadata = {
   },
 };
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  return <DashboardShell>{children}</DashboardShell>;
+  const { user, role } = await getServerUser();
+
+  if (!user) {
+    redirect("/sign-in");
+  }
+
+  // Allow all roles (attendee, organizer, admin) to access the dashboard shell.
+  // Specific role-based checks can be done at the page level if needed.
+  const normalizedRole = role ?? defaultAuthRole;
+
+  return <DashboardShell role={normalizedRole}>{children}</DashboardShell>;
 }
